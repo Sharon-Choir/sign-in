@@ -396,7 +396,8 @@ body.kiosk .kiosk-exit{display:inline-flex}
             <div id="si-list" class="list"></div>
 
             <div class="row" style="margin-top:16px">
-              <button class="btn" onclick="exportSignins()"><i class="ti ti-file-spreadsheet"></i> Export spreadsheet</button>
+              <button class="btn" onclick="exportSignins('csv')"><i class="ti ti-file-spreadsheet"></i> Export (Chromebook / Sheets)</button>
+              <button class="btn" onclick="exportSignins('xlsx')"><i class="ti ti-brand-apple"></i> Export for Mac (Excel)</button>
               <button class="btn btn-danger" onclick="clearSignins()"><i class="ti ti-eraser"></i> Clear sign-ins</button>
             </div>
             <div class="note n-info mt"><i class="ti ti-info-circle"></i><span>Clearing erases all sign-in and sign-out times. There's no history afterwards, so export first if you want the record.</span></div>
@@ -1734,7 +1735,7 @@ function csvCell(v){
   return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g,'""') + '"' : t;
 }
 
-function exportSignins(){
+function exportSignins(kind){
   const rows = signinRows();
   if(!rows.length){ toast('Nothing to export.', 'warn'); return; }
   const scopeLabel = siGroup==='all' ? 'All groups' : (siGroup==='none' ? 'No group' : (siGroup==='nocode' ? 'Needs a class' : groupName(siGroup)));
@@ -1751,15 +1752,21 @@ function exportSignins(){
       r.outManual ? 'Yes' : ''
     ]);
   });
+  const day = new Date().toISOString().slice(0,10);
+  if(kind === 'xlsx'){
+    try{
+      saveBlob(xlsxBlob([{ name:'Sign-ins', rows:out, widths:[28,12,28,14,24,24,18,18] }]), 'choir-signin-' + day + '.xlsx');
+    }catch(e){
+      console.error(e);
+      toast('Couldn\'t build the spreadsheet. Try the other export.', 'err', 5200);
+      return;
+    }
+    toast('<b>Exported ' + rows.length + ' rows</b> — ' + esc(scopeLabel) + '. Opens in Excel or Numbers.', 'ok', 5200);
+    return;
+  }
   /* Leading BOM so Sheets and Excel read accented names correctly. */
-  const csv = '﻿' + out.map(function(r){ return r.map(csvCell).join(','); }).join('\r\n');
-  const blob = new Blob([csv], { type:'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'choir-signin-' + new Date().toISOString().slice(0,10) + '.csv';
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(function(){ URL.revokeObjectURL(url); }, 5000);
+  const csv = '\ufeff' + out.map(function(r){ return r.map(csvCell).join(','); }).join('\r\n');
+  saveBlob(new Blob([csv], { type:'text/csv;charset=utf-8' }), 'choir-signin-' + day + '.csv');
   toast('<b>Exported ' + rows.length + ' rows</b> — ' + esc(scopeLabel) + '. Open it in Sheets with File &rsaquo; Import.', 'ok', 5200);
 }
 
