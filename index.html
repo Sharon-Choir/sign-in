@@ -382,10 +382,14 @@ body.kiosk .kiosk-exit{display:inline-flex}
             <div class="card-d" style="margin-bottom:6px">Group</div>
             <div class="chips" id="si-groups" style="margin-bottom:12px"></div>
 
+            <div class="card-d" style="margin-bottom:6px">Status</div>
+            <div class="chips" id="si-status" style="margin-bottom:12px"></div>
+
             <div class="card-d" style="margin-bottom:6px">Sort by</div>
             <div class="chips" style="margin-bottom:12px">
               <button class="chip on" id="sort-name" onclick="setSort('name')"><i class="ti ti-sort-a-z"></i> Alphabetical</button>
-              <button class="chip" id="sort-time" onclick="setSort('time')"><i class="ti ti-clock"></i> Time checked in</button>
+              <button class="chip" id="sort-time" onclick="setSort('time')"><i class="ti ti-clock"></i> Time signed in</button>
+              <button class="chip" id="sort-out" onclick="setSort('out')"><i class="ti ti-clock-off"></i> Time signed out</button>
             </div>
 
             <input type="text" id="si-search" placeholder="Search names…" oninput="renderSignins()" style="margin-bottom:14px">
@@ -563,6 +567,7 @@ let tab = 'student';
 let sub = 'signins';
 let unlocked = false;
 let sortMode = 'name';
+let siStatus = 'all';
 let siGroup = 'all', rosGroup = 'all', lbGroup = 'all';
 let impGroups = new Set();
 let picked = new Set();
@@ -1614,6 +1619,7 @@ function setSort(m){
   sortMode = m;
   $('sort-name').classList.toggle('on', m==='name');
   $('sort-time').classList.toggle('on', m==='time');
+  $('sort-out').classList.toggle('on', m==='out');
   renderSignins();
 }
 
@@ -1628,8 +1634,25 @@ function signinRows(){
                out: (rec && rec.out) || null, outManual: rec ? !!rec.outManual : false };
     });
 
+  if(siStatus !== 'all'){
+    rows = rows.filter(function(r){
+      if(siStatus === 'in') return r.at && !r.out;
+      if(siStatus === 'out') return !!r.out;
+      return !r.at;
+    });
+  }
+
   if(sortMode === 'name'){
     rows.sort(function(a,b){ return a.st.name.localeCompare(b.st.name); });
+  }else if(sortMode === 'out'){
+    /* Earliest sign-out first; anyone who hasn't signed out sits below in
+       alphabetical order. */
+    rows.sort(function(a,b){
+      if(a.out && b.out) return new Date(a.out) - new Date(b.out);
+      if(a.out) return -1;
+      if(b.out) return 1;
+      return a.st.name.localeCompare(b.st.name);
+    });
   }else{
     /* Earliest arrival first; everyone still to come sits at the bottom in
        alphabetical order, so the list doubles as the absent list. */
@@ -1649,6 +1672,12 @@ function renderSignins(){
   const scope = S.students.filter(function(s){ return inGroup(s, siGroup); });
   const inCount = scope.filter(function(s){ return isPresent(s.id); }).length;
   const outCount = scope.filter(function(s){ const r = findSignin(s.id); return !!(r && r.out); }).length;
+
+  const nIn = inCount, nOut = outCount, nNot = scope.length - inCount - outCount;
+  const sc = $('si-status');
+  if(sc) sc.innerHTML = [['all','All',scope.length],['in','Signed in',nIn],['out','Signed out',nOut],['not','Not in',nNot]].map(function(s){
+    return '<button class="chip' + (siStatus===s[0]?' on':'') + '" data-st="' + s[0] + '">' + s[1] + ' · ' + s[2] + '</button>';
+  }).join('');
 
   $('si-metrics').innerHTML = [
     ['ti-user-check', inCount, 'Signed in'],
@@ -2660,6 +2689,8 @@ document.addEventListener('click', function(e){
   if(ed){ editStudent(ed.dataset.edit); return; }
   const dl = e.target.closest('[data-del]');
   if(dl){ deleteStudent(dl.dataset.del); return; }
+  const stc = e.target.closest('[data-st]');
+  if(stc){ siStatus = stc.dataset.st; renderSignins(); return; }
   const mn = e.target.closest('[data-manual]');
   if(mn){
     const st = S.students.find(function(s){ return s.id===mn.dataset.manual; });
